@@ -1,43 +1,39 @@
-# Segurança em Autenticação: Arquitetura de Laboratório, Análise de Riscos e Defesa (Blue Team)
+# Prática de Segurança em Autenticação — Curso de Cibersegurança (DIO)
 
-![Foco](https://img.shields.io/badge/Foco-Conceitual%20%26%20Defensivo-0ea5e9)
-![Python](https://img.shields.io/badge/Python-3.12%20(Stdlib)-10b981)
-![Normas](https://img.shields.io/badge/Refer%C3%AAncias-OWASP%20%7C%20NIST%20800--63B-f59e0b)
+![Curso](https://img.shields.io/badge/DIO-Ciberseguran%C3%A7a-0f172a)
+![Foco](https://img.shields.io/badge/Foco-Conceitual%20%26%20Blue%20Team-1d4ed8)
+![Python](https://img.shields.io/badge/Python-3.12%20Stdlib-0f766e)
 
-Repositório de portfólio técnico dedicado ao estudo **conceitual, arquitetural e defensivo** de ataques contra mecanismos de autenticação (**força bruta**, **ataque de dicionário** e **password spraying**) em serviços **FTP**, **aplicações Web (DVWA)** e **SMB**, acompanhado de arquitetura segura de laboratório no **VirtualBox (Host-Only)**, configurações de *hardening* e ferramentas defensivas em Python com testes automatizados.
+Repositório desenvolvido como entrega prática do **curso de Cibersegurança da DIO (Digital Innovation One)**. O projeto reúne documentação técnica, desenho de laboratório isolado no **VirtualBox (Host-Only)**, configurações de *hardening* e utilitários defensivos em Python para compreender e mitigar ataques contra autenticação (**força bruta**, **ataque de dicionário** e **password spraying**) em serviços **FTP**, **formulários Web (DVWA)** e **SMB**.
 
-> **Aviso Ético e Escopo Educacional**: Este projeto tem finalidade estritamente educacional e defensiva (*Blue Team*). O repositório **não** contém scripts de exploração ofensiva, automações de ataque nem listas de ataque. Todo código executável aqui presente destina-se exclusivamente à **detecção de anomalias em logs**, **auditoria de políticas de senha** e **fortalecimento de serviços**.
-
----
-
-## Objetivos de Aprendizagem Atendidos
-
-- **Compreensão dos vetores de autenticação**: análise comparativa entre força bruta, dicionário, *credential stuffing* e *password spraying* nos protocolos FTP, HTTP (formulários Web/DVWA) e SMB.
-- **Isolamento seguro de laboratório**: desenho de topologia *Host-Only* no VirtualBox (`192.168.56.0/24`) impedindo exposição acidental de VMs vulneráveis na rede local.
-- **Hardening e prevenção**: modelos de configuração comentados para `vsftpd`, `Samba` e `Fail2Ban`, além de controles web alinhados à OWASP e política de senhas baseada na **NIST SP 800-63B**.
-- **Detecção e auditoria em Python**: ferramentas CLI sem dependências externas para detectar rajadas de força bruta e *password spraying* em logs sintéticos e auditar políticas de credenciais com mascaramento seguro.
+> **Escopo do repositório**: material estritamente educacional e defensivo (*Blue Team*). Não há scripts ofensivos, automações de invasão ou listas de ataque; os scripts em Python atuam na análise de logs e auditoria de políticas de senha.
 
 ---
 
-## Arquitetura do Ambiente e Defesa em Profundidade
+## O que foi praticado e documentado
 
-### Topologia Isolada (VirtualBox Host-Only)
-
-![Arquitetura Isolada de Laboratório no VirtualBox](./images/lab-topology-host-only.svg)
-
-### Modelo de Defesa em Profundidade
-
-![Defesa em Profundidade contra Ataques de Autenticação](./images/defense-in-depth-auth.svg)
+- **Arquitetura de laboratório isolado**: segmentação de rede no VirtualBox usando `Host-Only` (`192.168.56.0/24`) para evitar exposição de ambientes vulneráveis (Metasploitable 2 / DVWA) na LAN ou Internet.
+- **Fundamentos dos vetores de autenticação**: diferenças práticas entre força bruta vertical, dicionário, *credential stuffing* e *password spraying*, e como cada técnica se manifesta nos logs de FTP, HTTP e SMB.
+- **Endurecimento de serviços (*Hardening*)**: configurações de referência comentadas para `vsftpd`, `Samba` e `Fail2Ban`, alinhadas às recomendações da OWASP e da **NIST SP 800-63B**.
+- **Detecção e auditoria em Python**: ferramentas sem dependências externas para correlacionar falhas de autenticação em logs JSONL e avaliar conformidade de senhas com mascaramento nos relatórios.
 
 ---
 
-## Matriz Resumo: Riscos, Sinais em Logs e Mitigações
+## Topologia e Defesa em Profundidade
 
-| Serviço / Vetor | Principais Riscos Arquiteturais | Assinatura Observável em Logs | Mitigações Prioritárias |
+![Topologia de Laboratório Isolado no VirtualBox](./images/lab-topology-host-only.svg)
+
+![Defesa em Profundidade para Autenticação](./images/defense-in-depth-auth.svg)
+
+---
+
+## Resumo por Serviço Analisado
+
+| Serviço / Vetor | Riscos Principais | Sinal em Logs | Mitigação Recomendada |
 | :--- | :--- | :--- | :--- |
-| **FTP (TCP 21)** | Credenciais em texto claro, contas padrão e ausência nativa de limite de tentativas | Rajada vertical de falhas no mesmo `(IP, usuário)` em segundos (`BRUTE_FORCE`) | Migrar para **SFTP** ou exigir FTPS/TLS 1.2+, desativar anônimo e aplicar Fail2Ban ([modelo vsftpd](./configs/vsftpd-hardened.conf)) |
-| **Formulário Web (DVWA)** | Enumeração de usuários por mensagens distintas, falta de *rate limit* e ausência de anti-CSRF | Múltiplas falhas HTTP seguidas de login bem-sucedido (`SUSPICIOUS_SUCCESS_AFTER_FAILURES`) | Mensagem genérica, *backoff* progressivo, anti-CSRF, hashing `Argon2id`/`bcrypt` e MFA ([guia de mitigação](./docs/03-mitigacoes-hardening.md)) |
-| **SMB (TCP 139/445)** | Protocolo legado SMBv1, *null sessions* facilitando enumeração e *password spraying* | Falhas esparsas por conta em muitos usuários distintos da mesma origem (`PASSWORD_SPRAYING`) | Impor SMBv2+/v3, assinatura obrigatória, `restrict anonymous = 2` e correlação por IP ([modelo Samba](./configs/smb-hardened.conf)) |
+| **FTP (TCP 21)** | Credenciais em texto claro, acesso anônimo e ausência de limite de tentativas | Rajada vertical de falhas em `(IP, usuário)` (`BRUTE_FORCE`) | Migrar para **SFTP** ou exigir FTPS/TLS 1.2+, limitar conexões por IP e aplicar Fail2Ban ([vsftpd-hardened.conf](./configs/vsftpd-hardened.conf)) |
+| **Formulário Web (DVWA)** | Enumeração de usuários, falta de *rate limit* e ausência de token anti-CSRF | Sequência de falhas seguida de login bem-sucedido (`SUSPICIOUS_SUCCESS_AFTER_FAILURES`) | Mensagem de erro genérica, *backoff* progressivo, anti-CSRF, `Argon2id`/`bcrypt` e MFA ([guia de mitigação](./docs/03-mitigacoes-hardening.md)) |
+| **SMB (TCP 139/445)** | SMBv1 legado, *null sessions* para enumeração e vulnerabilidade a *password spraying* | Falhas distribuídas por vários usuários a partir do mesmo IP (`PASSWORD_SPRAYING`) | Exigir SMBv2+/v3 com assinatura, `restrict anonymous = 2` e correlação por IP ([smb-hardened.conf](./configs/smb-hardened.conf)) |
 
 ---
 
@@ -47,59 +43,50 @@ Repositório de portfólio técnico dedicado ao estudo **conceitual, arquitetura
 Pratica-Ataque-wtKali/
 ├── docs/
 │   ├── 01-arquitetura-laboratorio.md         # Isolamento Host-Only no VirtualBox (192.168.56.0/24)
-│   ├── 02-conceitos-ataques-autenticacao.md  # Teoria, comparação de técnicas e IoCs em logs
+│   ├── 02-conceitos-ataques-autenticacao.md  # Técnicas, riscos por protocolo e indicadores em logs
 │   └── 03-mitigacoes-hardening.md            # Controles OWASP, NIST SP 800-63B e Fail2Ban
 ├── configs/
-│   ├── vsftpd-hardened.conf                  # Referência comentada de hardening FTP/FTPS
-│   ├── smb-hardened.conf                     # Referência comentada de hardening Samba (SMBv2+/v3)
-│   └── fail2ban-auth-jails.local             # Jails defensivos com banimento incremental
+│   ├── vsftpd-hardened.conf                  # Referência de hardening FTP/FTPS
+│   ├── smb-hardened.conf                     # Referência de hardening Samba (SMBv2+/v3)
+│   └── fail2ban-auth-jails.local             # Jails com banimento incremental
 ├── scripts/
 │   ├── auth_log_detector.py                  # Detector CLI de Brute Force, Spraying e sucesso pós-falhas
 │   └── password_policy_auditor.py            # Auditor CLI de conformidade NIST SP 800-63B
 ├── samples/
 │   ├── auth_events_sample.jsonl              # Eventos sintéticos controlados (192.168.56.x)
-│   └── blocked_passwords_sample.txt          # Mini denylist didática de senhas triviais
+│   └── blocked_passwords_sample.txt          # Denylist didática de termos triviais
 ├── tests/
-│   ├── test_auth_log_detector.py             # Testes unitários do analisador de logs
+│   ├── test_auth_log_detector.py             # Testes unitários do detector de logs
 │   └── test_password_policy_auditor.py       # Testes unitários do auditor de políticas
 └── images/
     ├── README.md                             # Índice dos diagramas técnicos
-    ├── lab-topology-host-only.svg            # Diagrama vetorial da rede isolada
-    └── defense-in-depth-auth.svg             # Diagrama das 4 camadas de defesa
+    ├── lab-topology-host-only.svg            # Topologia isolada Host-Only
+    └── defense-in-depth-auth.svg             # Camadas de defesa em profundidade
 ```
 
 ---
 
-## Ferramentas Defensivas em Python (Execução Local)
+## Execução Local (Python 3.12+)
 
-Todas as ferramentas usam apenas a biblioteca padrão do **Python 3.12+** (nenhum pacote externo necessário).
+Nenhuma biblioteca externa é necessária.
 
-### 1. Detector de Anomalias em Logs de Autenticação
-
-Analisa eventos JSONL em janela deslizante configurável (`--window-minutes`), identificando `BRUTE_FORCE`, `PASSWORD_SPRAYING` e `SUSPICIOUS_SUCCESS_AFTER_FAILURES` com recomendações de resposta por serviço:
+### Detector de Anomalias em Logs
 
 ```bash
-# Relatório legível em Markdown sobre os eventos sintéticos
 python scripts/auth_log_detector.py --input samples/auth_events_sample.jsonl --format markdown
-
-# Saída estruturada em JSON com limiares personalizados
-python scripts/auth_log_detector.py \
-  --input samples/auth_events_sample.jsonl \
-  --window-minutes 5 \
-  --brute-threshold 5 \
-  --spray-user-threshold 4 \
-  --format json
 ```
 
-### 2. Auditor de Políticas de Senha (NIST SP 800-63B)
+Também suporta ajuste de janela/limiares (`--window-minutes`, `--brute-threshold`, `--spray-user-threshold`) e saída estruturada com `--format json`.
 
-Avalia comprimento, estimativa de entropia, sequências triviais, vínculo com nome de usuário e checagem contra *denylist*, mascarando automaticamente a senha avaliada nos relatórios:
+### Auditor de Políticas de Senha (NIST SP 800-63B)
 
 ```bash
-# Demonstração didática com cenários sintéticos (sem expor senhas reais)
 python scripts/password_policy_auditor.py --demo --denylist samples/blocked_passwords_sample.txt
+```
 
-# Auditoria pontual em formato JSON
+Para auditar uma senha candidata específica sem expô-la em texto claro no relatório:
+
+```bash
 python scripts/password_policy_auditor.py \
   --password "exemplo-para-auditoria" \
   --username "operador" \
@@ -107,7 +94,7 @@ python scripts/password_policy_auditor.py \
   --format json
 ```
 
-### 3. Execução da Suíte de Testes Unitários
+### Testes Unitários
 
 ```bash
 python -m unittest discover -s tests -v
@@ -115,7 +102,7 @@ python -m unittest discover -s tests -v
 
 ---
 
-## Navegação da Documentação
+## Documentação Complementar
 
 1. [01 — Arquitetura Isolada de Laboratório (VirtualBox Host-Only)](./docs/01-arquitetura-laboratorio.md)
 2. [02 — Conceitos de Ataques contra Autenticação](./docs/02-conceitos-ataques-autenticacao.md)
