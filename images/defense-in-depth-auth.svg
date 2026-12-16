@@ -1,0 +1,55 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 540" role="img" aria-labelledby="title desc">
+  <title id="title">Defesa em Profundidade contra Ataques de Autenticação</title>
+  <desc id="desc">Diagrama em 4 camadas mostrando controles preventivos, de taxa, identidade e detecção para serviços FTP, Web e SMB.</desc>
+
+  <rect x="0" y="0" width="960" height="540" rx="12" fill="#0f172a"/>
+
+  <!-- Cabeçalho -->
+  <text x="480" y="42" text-anchor="middle" font-family="'Segoe UI', Arial, sans-serif" font-size="22" font-weight="bold" fill="#f8fafc">Defesa em Profundidade contra Ataques de Autenticação</text>
+  <text x="480" y="66" text-anchor="middle" font-family="'Segoe UI', Arial, sans-serif" font-size="13" fill="#94a3b8">Arquitetura em 4 camadas para proteção de serviços FTP, Web (DVWA) e SMB</text>
+
+  <!-- Camada 1 -->
+  <rect x="40" y="88" width="880" height="92" rx="10" fill="#1e293b" stroke="#38bdf8" stroke-width="1.5"/>
+  <rect x="56" y="102" width="220" height="64" rx="8" fill="#0c4a6e"/>
+  <text x="166" y="128" text-anchor="middle" font-family="'Segoe UI', Arial, sans-serif" font-size="12" font-weight="bold" fill="#38bdf8">CAMADA 1</text>
+  <text x="166" y="150" text-anchor="middle" font-family="'Segoe UI', Arial, sans-serif" font-size="14" font-weight="bold" fill="#f8fafc">Perímetro e Transporte</text>
+  <text x="298" y="121" font-family="'Segoe UI', Arial, sans-serif" font-size="13" font-weight="bold" fill="#e2e8f0">Redução de superfície exposta e proteção de credenciais em trânsito</text>
+  <text x="298" y="143" font-family="'Segoe UI', Arial, sans-serif" font-size="12" fill="#cbd5e1">• FTP: substituição por SFTP ou FTPS com TLS 1.2+ obrigatório (vsftpd-hardened.conf)</text>
+  <text x="298" y="164" font-family="'Segoe UI', Arial, sans-serif" font-size="12" fill="#cbd5e1">• SMB: desativação de SMBv1, exigência de SMBv2+/v3 com assinatura e filtro por firewall</text>
+
+  <!-- Conector 1 -> 2 -->
+  <polygon points="166,194 159,184 173,184" fill="#64748b"/>
+
+  <!-- Camada 2 -->
+  <rect x="40" y="198" width="880" height="92" rx="10" fill="#1e293b" stroke="#34d399" stroke-width="1.5"/>
+  <rect x="56" y="212" width="220" height="64" rx="8" fill="#064e3b"/>
+  <text x="166" y="238" text-anchor="middle" font-family="'Segoe UI', Arial, sans-serif" font-size="12" font-weight="bold" fill="#34d399">CAMADA 2</text>
+  <text x="166" y="260" text-anchor="middle" font-family="'Segoe UI', Arial, sans-serif" font-size="14" font-weight="bold" fill="#f8fafc">Taxa e Controle de Sessão</text>
+  <text x="298" y="231" font-family="'Segoe UI', Arial, sans-serif" font-size="13" font-weight="bold" fill="#e2e8f0">Frenagem automatizada de rajadas e proteção contra automação em formulários</text>
+  <text x="298" y="253" font-family="'Segoe UI', Arial, sans-serif" font-size="12" fill="#cbd5e1">• Rate limiting por IP/conta, atraso progressivo (backoff) e jails incrementais no Fail2Ban</text>
+  <text x="298" y="274" font-family="'Segoe UI', Arial, sans-serif" font-size="12" fill="#cbd5e1">• Web: tokens anti-CSRF, cookies HttpOnly/SameSite e respostas genéricas contra enumeração</text>
+
+  <!-- Conector 2 -> 3 -->
+  <polygon points="166,304 159,294 173,294" fill="#64748b"/>
+
+  <!-- Camada 3 -->
+  <rect x="40" y="308" width="880" height="92" rx="10" fill="#1e293b" stroke="#f59e0b" stroke-width="1.5"/>
+  <rect x="56" y="322" width="220" height="64" rx="8" fill="#451a03"/>
+  <text x="166" y="348" text-anchor="middle" font-family="'Segoe UI', Arial, sans-serif" font-size="12" font-weight="bold" fill="#f59e0b">CAMADA 3</text>
+  <text x="166" y="370" text-anchor="middle" font-family="'Segoe UI', Arial, sans-serif" font-size="14" font-weight="bold" fill="#f8fafc">Identidade e Credenciais</text>
+  <text x="298" y="341" font-family="'Segoe UI', Arial, sans-serif" font-size="13" font-weight="bold" fill="#e2e8f0">Resiliência contra dicionários, credential stuffing e password spraying</text>
+  <text x="298" y="363" font-family="'Segoe UI', Arial, sans-serif" font-size="12" fill="#cbd5e1">• Política NIST SP 800-63B: passphrases longas, denylist de senhas comuns e MFA</text>
+  <text x="298" y="384" font-family="'Segoe UI', Arial, sans-serif" font-size="12" fill="#cbd5e1">• Hashing forte (Argon2id/bcrypt), menor privilégio e bloqueio de sessões nulas no SMB</text>
+
+  <!-- Conector 3 -> 4 -->
+  <polygon points="166,414 159,404 173,404" fill="#64748b"/>
+
+  <!-- Camada 4 -->
+  <rect x="40" y="418" width="880" height="92" rx="10" fill="#1e293b" stroke="#a78bfa" stroke-width="1.5"/>
+  <rect x="56" y="432" width="220" height="64" rx="8" fill="#2e1065"/>
+  <text x="166" y="458" text-anchor="middle" font-family="'Segoe UI', Arial, sans-serif" font-size="12" font-weight="bold" fill="#a78bfa">CAMADA 4</text>
+  <text x="166" y="480" text-anchor="middle" font-family="'Segoe UI', Arial, sans-serif" font-size="14" font-weight="bold" fill="#f8fafc">Monitoramento e Resposta</text>
+  <text x="298" y="451" font-family="'Segoe UI', Arial, sans-serif" font-size="13" font-weight="bold" fill="#e2e8f0">Visibilidade contínua para detectar anomalias e conter comprometimentos</text>
+  <text x="298" y="473" font-family="'Segoe UI', Arial, sans-serif" font-size="12" fill="#cbd5e1">• Análise estruturada (auth_log_detector.py): correlação de Brute Force e Password Spraying</text>
+  <text x="298" y="494" font-family="'Segoe UI', Arial, sans-serif" font-size="12" fill="#cbd5e1">• Alerta crítico em sucesso pós-falhas, envio centralizado para SIEM e resposta a incidentes</text>
+</svg>
