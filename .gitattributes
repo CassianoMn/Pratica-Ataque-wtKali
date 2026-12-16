@@ -1,0 +1,10 @@
+# Normalização padrão de quebras de linha para compatibilidade Windows/Linux
+* text=auto eol=lf
+
+*.md text eol=lf
+*.py text eol=lf
+*.conf text eol=lf
+*.local text eol=lf
+*.jsonl text eol=lf
+*.txt text eol=lf
+*.svg text eol=lf
