@@ -1,0 +1,28 @@
+{"timestamp": "2026-12-16T10:00:05Z", "source_ip": "192.168.56.10", "service": "ftp", "username": "operador.ftp", "status": "success", "detail": "Transferencia matinal autorizada"}
+{"timestamp": "2026-12-16T10:01:12Z", "source_ip": "192.168.56.11", "service": "web", "username": "maria.santos", "status": "failure", "detail": "Erro isolado de digitacao"}
+{"timestamp": "2026-12-16T10:01:22Z", "source_ip": "192.168.56.11", "service": "web", "username": "maria.santos", "status": "success", "detail": "Login concluido na segunda tentativa"}
+{"timestamp": "2026-12-16T10:02:18Z", "source_ip": "192.168.56.12", "service": "smb", "username": "joao.almeida", "status": "success", "detail": "Montagem de compartilhamento interno"}
+{"timestamp": "2026-12-16T10:03:04Z", "source_ip": "192.168.56.15", "service": "smb", "username": "lucia.ferreira", "status": "success", "detail": "Acesso ao repositorio documental"}
+{"timestamp": "2026-12-16T10:04:10Z", "source_ip": "192.168.56.10", "service": "web", "username": "carlos.nunes", "status": "success", "detail": "Sessao administrativa valida"}
+{"timestamp": "2026-12-16T10:05:00Z", "source_ip": "192.168.56.101", "service": "ftp", "username": "svc_backup", "status": "failure", "detail": "Falha de autenticacao FTP"}
+{"timestamp": "2026-12-16T10:05:10Z", "source_ip": "192.168.56.101", "service": "ftp", "username": "svc_backup", "status": "failure", "detail": "Falha de autenticacao FTP"}
+{"timestamp": "2026-12-16T10:05:20Z", "source_ip": "192.168.56.101", "service": "ftp", "username": "svc_backup", "status": "failure", "detail": "Falha de autenticacao FTP"}
+{"timestamp": "2026-12-16T10:05:30Z", "source_ip": "192.168.56.101", "service": "ftp", "username": "svc_backup", "status": "failure", "detail": "Falha de autenticacao FTP"}
+{"timestamp": "2026-12-16T10:05:40Z", "source_ip": "192.168.56.101", "service": "ftp", "username": "svc_backup", "status": "failure", "detail": "Falha de autenticacao FTP"}
+{"timestamp": "2026-12-16T10:05:50Z", "source_ip": "192.168.56.101", "service": "ftp", "username": "svc_backup", "status": "failure", "detail": "Falha de autenticacao FTP"}
+{"timestamp": "2026-12-16T10:09:15Z", "source_ip": "192.168.56.12", "service": "ftp", "username": "operador.ftp", "status": "success", "detail": "Envio agendado concluido"}
+{"timestamp": "2026-12-16T10:12:00Z", "source_ip": "192.168.56.101", "service": "web", "username": "operador.web", "status": "failure", "detail": "Credencial invalida no formulario"}
+{"timestamp": "2026-12-16T10:12:10Z", "source_ip": "192.168.56.101", "service": "web", "username": "operador.web", "status": "failure", "detail": "Credencial invalida no formulario"}
+{"timestamp": "2026-12-16T10:12:20Z", "source_ip": "192.168.56.101", "service": "web", "username": "operador.web", "status": "failure", "detail": "Credencial invalida no formulario"}
+{"timestamp": "2026-12-16T10:12:30Z", "source_ip": "192.168.56.101", "service": "web", "username": "operador.web", "status": "failure", "detail": "Credencial invalida no formulario"}
+{"timestamp": "2026-12-16T10:12:40Z", "source_ip": "192.168.56.101", "service": "web", "username": "operador.web", "status": "failure", "detail": "Credencial invalida no formulario"}
+{"timestamp": "2026-12-16T10:12:55Z", "source_ip": "192.168.56.101", "service": "web", "username": "operador.web", "status": "success", "detail": "Sessao autenticada apos sequencia de falhas"}
+{"timestamp": "2026-12-16T10:16:30Z", "source_ip": "192.168.56.15", "service": "web", "username": "paula.reis", "status": "success", "detail": "Acesso regular ao portal"}
+{"timestamp": "2026-12-16T10:20:00Z", "source_ip": "192.168.56.101", "service": "smb", "username": "ana.silva", "status": "failure", "detail": "NT_STATUS_LOGON_FAILURE"}
+{"timestamp": "2026-12-16T10:20:15Z", "source_ip": "192.168.56.101", "service": "smb", "username": "bruno.lima", "status": "failure", "detail": "NT_STATUS_LOGON_FAILURE"}
+{"timestamp": "2026-12-16T10:20:30Z", "source_ip": "192.168.56.101", "service": "smb", "username": "carla.souza", "status": "failure", "detail": "NT_STATUS_LOGON_FAILURE"}
+{"timestamp": "2026-12-16T10:20:45Z", "source_ip": "192.168.56.101", "service": "smb", "username": "diego.costa", "status": "failure", "detail": "NT_STATUS_LOGON_FAILURE"}
+{"timestamp": "2026-12-16T10:21:00Z", "source_ip": "192.168.56.101", "service": "smb", "username": "elena.rocha", "status": "failure", "detail": "NT_STATUS_LOGON_FAILURE"}
+{"timestamp": "2026-12-16T10:25:10Z", "source_ip": "192.168.56.10", "service": "smb", "username": "pedro.alves", "status": "success", "detail": "Sincronizacao regular de pastas"}
+{"timestamp": "2026-12-16T10:27:42Z", "source_ip": "192.168.56.11", "service": "ftp", "username": "auditoria.ro", "status": "success", "detail": "Coleta de relatorio diario"}
+{"timestamp": "2026-12-16T10:30:00Z", "source_ip": "192.168.56.12", "service": "web", "username": "carlos.nunes", "status": "success", "detail": "Consulta de painel interno"}
