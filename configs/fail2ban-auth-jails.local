@@ -1,31 +1,15 @@
-# ==============================================================================
-# Modelo de Referência Defensiva — Fail2Ban (/etc/fail2ban/jail.local)
-# ==============================================================================
-# Aplica bloqueio temporário automático para origens com excesso de falhas de
-# autenticação em FTP, formulários Web e Samba, utilizando banimento incremental
-# para desencorajar tentativas persistentes.
-# ==============================================================================
+# Referência defensiva para /etc/fail2ban/jail.local com banimento incremental.
 
 [DEFAULT]
-# Nunca bloqueie loopback; adicione aqui IPs administrativos confiáveis se houver
 ignoreip = 127.0.0.1/8 ::1
-
-# Janela de observação e limiar padrão de falhas
 findtime = 10m
 maxretry = 5
 bantime = 1h
-
-# Aumenta progressivamente a duração do bloqueio em reincidências
 bantime.increment = true
 bantime.factor = 2
 bantime.maxtime = 24h
-
-# Ação padrão de bloqueio via firewall local (ex.: nftables/iptables/ufw)
 banaction = nftables-multiport
 
-# ------------------------------------------------------------------------------
-# 1. Proteção para FTP (vsftpd)
-# ------------------------------------------------------------------------------
 [vsftpd]
 enabled  = true
 port     = ftp,ftp-data,ftps,ftps-data
@@ -35,11 +19,6 @@ maxretry = 5
 findtime = 5m
 bantime  = 1h
 
-# ------------------------------------------------------------------------------
-# 2. Proteção para Formulário Web / Proxy Reverso (Nginx ou Apache)
-# ------------------------------------------------------------------------------
-# Complementa o rate limiting da aplicação bloqueando IPs com rajadas HTTP 401/403
-# ou excesso de requisições na rota de login.
 [web-login-auth]
 enabled  = true
 port     = http,https
@@ -49,13 +28,8 @@ maxretry = 6
 findtime = 5m
 bantime  = 1h
 
-# ------------------------------------------------------------------------------
-# 3. Proteção para Samba (SMB)
-# ------------------------------------------------------------------------------
-# Nota: exige "log level = 1 auth_audit:3" no smb.conf e filtro compatível com
-# mensagens de falha de logon (NT_STATUS_LOGON_FAILURE).
-# Atenção: em cenários de Password Spraying com baixo volume por conta, combine
-# este jail com a detecção agregada por IP (scripts/auth_log_detector.py).
+# Exige "log level = 1 auth_audit:3" no smb.conf; para password spraying distribuído,
+# combine este jail com a correlação por IP em scripts/auth_log_detector.py.
 [samba]
 enabled  = true
 port     = 445
