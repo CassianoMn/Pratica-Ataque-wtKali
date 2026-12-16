@@ -3,17 +3,12 @@
 from __future__ import annotations
 
 import json
-import sys
 import tempfile
 import unittest
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
-PROJECT_ROOT = Path(__file__).resolve().parent.parent
-if str(PROJECT_ROOT) not in sys.path:
-    sys.path.insert(0, str(PROJECT_ROOT))
-
-from scripts.auth_log_detector import (  # noqa: E402
+from scripts.auth_log_detector import (
     AuthEvent,
     analyze_events,
     format_json,
@@ -21,6 +16,8 @@ from scripts.auth_log_detector import (  # noqa: E402
     load_events,
     main,
 )
+
+SAMPLES_DIR = Path(__file__).resolve().parent.parent / "samples"
 
 
 def make_event(
@@ -90,7 +87,6 @@ class AuthLogDetectorTests(unittest.TestCase):
         self.assertEqual(report["alerts"][1]["alert_type"], "BRUTE_FORCE")
 
     def test_sliding_window_expires_spaced_failures(self) -> None:
-        # 5 falhas espaçadas de 3 minutos (total 12 min) não devem disparar janela de 5 min
         events = [make_event(i * 180, service="ftp", username="svc_backup") for i in range(5)]
         report = analyze_events(events, window_minutes=5, brute_threshold=5)
         self.assertEqual(report["summary"]["total_alerts"], 0)
@@ -118,7 +114,7 @@ class AuthLogDetectorTests(unittest.TestCase):
             self.assertEqual(events[1].status, "success")
 
     def test_sample_file_integration_and_formatters(self) -> None:
-        sample_path = PROJECT_ROOT / "samples" / "auth_events_sample.jsonl"
+        sample_path = SAMPLES_DIR / "auth_events_sample.jsonl"
         events, skipped = load_events(sample_path)
         self.assertEqual(skipped, 0)
 

@@ -1,9 +1,8 @@
 #!/usr/bin/env python3
 """Detector defensivo de anomalias em logs de autenticação (Blue Team).
 
-Identifica padrões de força bruta (múltiplas falhas na mesma conta),
-password spraying (falhas distribuídas por múltiplas contas a partir da mesma
-origem) e logins bem-sucedidos suspeitos logo após uma rajada de falhas.
+Identifica força bruta, password spraying e acessos bem-sucedidos logo após
+rajadas de falhas em arquivos JSON Lines (.jsonl).
 """
 
 from __future__ import annotations
@@ -17,10 +16,15 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
 
-if hasattr(sys.stdout, "reconfigure"):
-    sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+ALERT_BRUTE_FORCE = "BRUTE_FORCE"
+ALERT_PASSWORD_SPRAYING = "PASSWORD_SPRAYING"
+ALERT_SUSPICIOUS_SUCCESS = "SUSPICIOUS_SUCCESS_AFTER_FAILURES"
 
+SEVERITY_CRITICAL = "CRITICA"
+SEVERITY_HIGH = "ALTA"
+SEVERITY_RANK = {SEVERITY_CRITICAL: 0, SEVERITY_HIGH: 1, "MEDIA": 2}
 
+REQUIRED_FIELDS = ("timestamp", "source_ip", "service", "username", "status")
 FAILURE_STATUSES = {"failure", "failed", "fail"}
 SUCCESS_STATUSES = {"success", "ok", "succeeded"}
 
@@ -46,8 +50,6 @@ MITIGATIONS_BY_SERVICE: dict[str, str] = {
 
 @dataclass(frozen=True)
 class AuthEvent:
-    """Representa um evento normalizado de tentativa de autenticação."""
-
     timestamp: datetime
     source_ip: str
     service: str
@@ -58,8 +60,6 @@ class AuthEvent:
 
 @dataclass
 class SecurityAlert:
-    """Representa um alerta defensivo gerado pela correlação de eventos."""
-
     alert_type: str
     severity: str
     source_ip: str
@@ -71,22 +71,29 @@ class SecurityAlert:
     mitigation: str = ""
 
     def to_dict(self) -> dict[str, Any]:
-        """Converte o alerta para dicionário serializável em JSON."""
         return {
             "alert_type": self.alert_type,
             "severity": self.severity,
             "source_ip": self.source_ip,
             "service": self.service,
-            "window_start": self.window_start.isoformat().replace("+00:00", "Z"),
-            "window_end": self.window_end.isoformat().replace("+00:00", "Z"),
+            "window_start": _format_utc(self.window_start),
+            "window_end": _format_utc(self.window_end),
             "attempt_count": self.attempt_count,
             "distinct_users": list(self.distinct_users),
             "mitigation": self.mitigation,
         }
 
 
+def _configure_stdout() -> None:
+    if hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+
+
+def _format_utc(dt: datetime) -> str:
+    return dt.isoformat().replace("+00:00", "Z")
+
+
 def _parse_timestamp(raw_value: str) -> datetime:
-    """Converte timestamp ISO-8601 para datetime timezone-aware em UTC."""
     normalized = raw_value.strip()
     if normalized.endswith("Z"):
         normalized = normalized[:-1] + "+00:00"
@@ -97,7 +104,6 @@ def _parse_timestamp(raw_value: str) -> datetime:
 
 
 def _normalize_status(raw_status: str) -> str | None:
-    """Normaliza o campo status para 'failure' ou 'success'."""
     status = raw_status.strip().lower()
     if status in FAILURE_STATUSES:
         return "failure"
@@ -107,14 +113,13 @@ def _normalize_status(raw_status: str) -> str | None:
 
 
 def _get_mitigation(service: str, alert_type: str) -> str:
-    """Retorna recomendação defensiva específica para o serviço e tipo de alerta."""
     base = MITIGATIONS_BY_SERVICE.get(service, MITIGATIONS_BY_SERVICE["default"])
-    if alert_type == "SUSPICIOUS_SUCCESS_AFTER_FAILURES":
+    if alert_type == ALERT_SUSPICIOUS_SUCCESS:
         return (
             "AÇÃO IMEDIATA: revogar sessões ativas da conta afetada, redefinir a "
             f"credencial e bloquear a origem caso não autorizada. {base}"
         )
-    if alert_type == "PASSWORD_SPRAYING":
+    if alert_type == ALERT_PASSWORD_SPRAYING:
         return (
             "Correlacionar falhas por endereço IP (lockout apenas por usuário não "
             f"detém password spraying). {base}"
@@ -122,11 +127,40 @@ def _get_mitigation(service: str, alert_type: str) -> str:
     return base
 
 
-def load_events(path: Path) -> tuple[list[AuthEvent], int]:
-    """Carrega eventos de um arquivo JSON Lines (.jsonl) em ordem cronológica.
+def _parse_event(raw_line: str) -> AuthEvent | None:
+    try:
+        payload = json.loads(raw_line)
+    except json.JSONDecodeError:
+        return None
 
-    Retorna uma tupla ``(eventos_validos, linhas_ignoradas)``.
-    """
+    if not isinstance(payload, dict):
+        return None
+
+    if any(not isinstance(payload.get(k), str) or not payload.get(k, "").strip() for k in REQUIRED_FIELDS):
+        return None
+
+    status = _normalize_status(payload["status"])
+    if status is None:
+        return None
+
+    try:
+        timestamp = _parse_timestamp(payload["timestamp"])
+    except ValueError:
+        return None
+
+    detail = payload.get("detail", "")
+    return AuthEvent(
+        timestamp=timestamp,
+        source_ip=payload["source_ip"].strip(),
+        service=payload["service"].strip().lower(),
+        username=payload["username"].strip(),
+        status=status,
+        detail=str(detail).strip() if detail is not None else "",
+    )
+
+
+def load_events(path: Path) -> tuple[list[AuthEvent], int]:
+    """Lê eventos de um arquivo .jsonl e devolve (eventos_ordenados, linhas_ignoradas)."""
     events: list[AuthEvent] = []
     skipped_lines = 0
 
@@ -135,46 +169,128 @@ def load_events(path: Path) -> tuple[list[AuthEvent], int]:
             line = raw_line.strip()
             if not line:
                 continue
-            try:
-                payload = json.loads(line)
-            except json.JSONDecodeError:
+            event = _parse_event(line)
+            if event is None:
                 skipped_lines += 1
-                continue
-
-            if not isinstance(payload, dict):
-                skipped_lines += 1
-                continue
-
-            required = ("timestamp", "source_ip", "service", "username", "status")
-            if any(not isinstance(payload.get(k), str) or not payload.get(k, "").strip() for k in required):
-                skipped_lines += 1
-                continue
-
-            status = _normalize_status(payload["status"])
-            if status is None:
-                skipped_lines += 1
-                continue
-
-            try:
-                ts = _parse_timestamp(payload["timestamp"])
-            except ValueError:
-                skipped_lines += 1
-                continue
-
-            detail = payload.get("detail", "")
-            events.append(
-                AuthEvent(
-                    timestamp=ts,
-                    source_ip=payload["source_ip"].strip(),
-                    service=payload["service"].strip().lower(),
-                    username=payload["username"].strip(),
-                    status=status,
-                    detail=str(detail).strip() if detail is not None else "",
-                )
-            )
+            else:
+                events.append(event)
 
     events.sort(key=lambda item: item.timestamp)
     return events, skipped_lines
+
+
+class _AlertTracker:
+    """Correlaciona janelas deslizantes de falhas e sucessos suspeitos."""
+
+    def __init__(
+        self,
+        window: timedelta,
+        brute_threshold: int,
+        spray_user_threshold: int,
+    ) -> None:
+        self.window = window
+        self.brute_threshold = brute_threshold
+        self.spray_user_threshold = spray_user_threshold
+        self.brute_queues: dict[tuple[str, str, str], deque[AuthEvent]] = defaultdict(deque)
+        self.spray_queues: dict[tuple[str, str], deque[AuthEvent]] = defaultdict(deque)
+        self.active_brute: dict[tuple[str, str, str], SecurityAlert] = {}
+        self.active_spray: dict[tuple[str, str], SecurityAlert] = {}
+        self.last_burst_by_origin: dict[tuple[str, str], datetime] = {}
+        self.alerts: list[SecurityAlert] = []
+
+    def _evict_expired(
+        self,
+        queue: deque[AuthEvent],
+        active_alerts: dict[Any, SecurityAlert],
+        key: Any,
+        now: datetime,
+    ) -> None:
+        while queue and (now - queue[0].timestamp) > self.window:
+            queue.popleft()
+        if key in active_alerts and (now - active_alerts[key].window_end) > self.window:
+            del active_alerts[key]
+
+    def _record_burst_alert(
+        self,
+        active_alerts: dict[Any, SecurityAlert],
+        key: Any,
+        alert_type: str,
+        event: AuthEvent,
+        window_start: datetime,
+        initial_count: int,
+        users: list[str],
+    ) -> None:
+        if key in active_alerts:
+            alert = active_alerts[key]
+            alert.attempt_count += 1
+            alert.window_end = event.timestamp
+            alert.distinct_users = sorted(set(alert.distinct_users) | set(users))
+        else:
+            alert = SecurityAlert(
+                alert_type=alert_type,
+                severity=SEVERITY_HIGH,
+                source_ip=event.source_ip,
+                service=event.service,
+                window_start=window_start,
+                window_end=event.timestamp,
+                attempt_count=initial_count,
+                distinct_users=users,
+                mitigation=_get_mitigation(event.service, alert_type),
+            )
+            active_alerts[key] = alert
+            self.alerts.append(alert)
+        self.last_burst_by_origin[(event.source_ip, event.service)] = event.timestamp
+
+    def process_failure(self, event: AuthEvent) -> None:
+        origin_key = (event.source_ip, event.service)
+        user_key = (event.source_ip, event.service, event.username)
+
+        brute_queue = self.brute_queues[user_key]
+        self._evict_expired(brute_queue, self.active_brute, user_key, event.timestamp)
+        brute_queue.append(event)
+        if len(brute_queue) >= self.brute_threshold:
+            self._record_burst_alert(
+                self.active_brute,
+                user_key,
+                ALERT_BRUTE_FORCE,
+                event,
+                brute_queue[0].timestamp,
+                len(brute_queue),
+                [event.username],
+            )
+
+        spray_queue = self.spray_queues[origin_key]
+        self._evict_expired(spray_queue, self.active_spray, origin_key, event.timestamp)
+        spray_queue.append(event)
+        distinct_users = sorted({item.username for item in spray_queue})
+        if len(distinct_users) >= self.spray_user_threshold:
+            self._record_burst_alert(
+                self.active_spray,
+                origin_key,
+                ALERT_PASSWORD_SPRAYING,
+                event,
+                spray_queue[0].timestamp,
+                len(spray_queue),
+                distinct_users,
+            )
+
+    def process_success(self, event: AuthEvent) -> None:
+        origin_key = (event.source_ip, event.service)
+        last_burst_ts = self.last_burst_by_origin.get(origin_key)
+        if last_burst_ts is not None and (event.timestamp - last_burst_ts) <= self.window:
+            self.alerts.append(
+                SecurityAlert(
+                    alert_type=ALERT_SUSPICIOUS_SUCCESS,
+                    severity=SEVERITY_CRITICAL,
+                    source_ip=event.source_ip,
+                    service=event.service,
+                    window_start=last_burst_ts,
+                    window_end=event.timestamp,
+                    attempt_count=1,
+                    distinct_users=[event.username],
+                    mitigation=_get_mitigation(event.service, ALERT_SUSPICIOUS_SUCCESS),
+                )
+            )
 
 
 def analyze_events(
@@ -184,122 +300,33 @@ def analyze_events(
     spray_user_threshold: int = 4,
     skipped_lines: int = 0,
 ) -> dict[str, Any]:
-    """Executa detecção em janela deslizante sobre uma lista de AuthEvent."""
-    if window_minutes < 1:
-        raise ValueError("window_minutes deve ser >= 1")
-    if brute_threshold < 1:
-        raise ValueError("brute_threshold deve ser >= 1")
-    if spray_user_threshold < 1:
-        raise ValueError("spray_user_threshold deve ser >= 1")
+    """Executa detecção em janela deslizante sobre eventos de autenticação."""
+    if window_minutes < 1 or brute_threshold < 1 or spray_user_threshold < 1:
+        raise ValueError("Limiares e janela devem ser >= 1")
 
     ordered = sorted(events, key=lambda item: item.timestamp)
-    window = timedelta(minutes=window_minutes)
+    tracker = _AlertTracker(
+        window=timedelta(minutes=window_minutes),
+        brute_threshold=brute_threshold,
+        spray_user_threshold=spray_user_threshold,
+    )
 
-    brute_queues: dict[tuple[str, str, str], deque[AuthEvent]] = defaultdict(deque)
-    spray_queues: dict[tuple[str, str], deque[AuthEvent]] = defaultdict(deque)
-
-    active_brute: dict[tuple[str, str, str], SecurityAlert] = {}
-    active_spray: dict[tuple[str, str], SecurityAlert] = {}
-    last_burst_by_origin: dict[tuple[str, str], datetime] = {}
-
-    alerts: list[SecurityAlert] = []
     total_failures = 0
     total_successes = 0
     services_observed: set[str] = set()
 
     for event in ordered:
         services_observed.add(event.service)
-        origin_key = (event.source_ip, event.service)
-        user_key = (event.source_ip, event.service, event.username)
-
         if event.status == "failure":
             total_failures += 1
-
-            # 1. Detecção de força bruta vertical: muitas falhas no mesmo usuário
-            bq = brute_queues[user_key]
-            while bq and (event.timestamp - bq[0].timestamp) > window:
-                bq.popleft()
-            if user_key in active_brute and (event.timestamp - active_brute[user_key].window_end) > window:
-                del active_brute[user_key]
-
-            bq.append(event)
-            if len(bq) >= brute_threshold:
-                if user_key in active_brute:
-                    alert = active_brute[user_key]
-                    alert.attempt_count += 1
-                    alert.window_end = event.timestamp
-                else:
-                    alert = SecurityAlert(
-                        alert_type="BRUTE_FORCE",
-                        severity="ALTA",
-                        source_ip=event.source_ip,
-                        service=event.service,
-                        window_start=bq[0].timestamp,
-                        window_end=event.timestamp,
-                        attempt_count=len(bq),
-                        distinct_users=[event.username],
-                        mitigation=_get_mitigation(event.service, "BRUTE_FORCE"),
-                    )
-                    active_brute[user_key] = alert
-                    alerts.append(alert)
-                last_burst_by_origin[origin_key] = event.timestamp
-
-            # 2. Detecção de password spraying horizontal: múltiplos usuários distintos
-            sq = spray_queues[origin_key]
-            while sq and (event.timestamp - sq[0].timestamp) > window:
-                sq.popleft()
-            if origin_key in active_spray and (event.timestamp - active_spray[origin_key].window_end) > window:
-                del active_spray[origin_key]
-
-            sq.append(event)
-            distinct_in_window = sorted({item.username for item in sq})
-            if len(distinct_in_window) >= spray_user_threshold:
-                if origin_key in active_spray:
-                    alert = active_spray[origin_key]
-                    alert.attempt_count += 1
-                    alert.window_end = event.timestamp
-                    alert.distinct_users = sorted(set(alert.distinct_users) | set(distinct_in_window))
-                else:
-                    alert = SecurityAlert(
-                        alert_type="PASSWORD_SPRAYING",
-                        severity="ALTA",
-                        source_ip=event.source_ip,
-                        service=event.service,
-                        window_start=sq[0].timestamp,
-                        window_end=event.timestamp,
-                        attempt_count=len(sq),
-                        distinct_users=distinct_in_window,
-                        mitigation=_get_mitigation(event.service, "PASSWORD_SPRAYING"),
-                    )
-                    active_spray[origin_key] = alert
-                    alerts.append(alert)
-                last_burst_by_origin[origin_key] = event.timestamp
-
+            tracker.process_failure(event)
         elif event.status == "success":
             total_successes += 1
-            last_burst_ts = last_burst_by_origin.get(origin_key)
-            if last_burst_ts is not None and (event.timestamp - last_burst_ts) <= window:
-                alerts.append(
-                    SecurityAlert(
-                        alert_type="SUSPICIOUS_SUCCESS_AFTER_FAILURES",
-                        severity="CRITICA",
-                        source_ip=event.source_ip,
-                        service=event.service,
-                        window_start=last_burst_ts,
-                        window_end=event.timestamp,
-                        attempt_count=1,
-                        distinct_users=[event.username],
-                        mitigation=_get_mitigation(
-                            event.service, "SUSPICIOUS_SUCCESS_AFTER_FAILURES"
-                        ),
-                    )
-                )
+            tracker.process_success(event)
 
-    severity_rank = {"CRITICA": 0, "ALTA": 1, "MEDIA": 2}
-    alerts.sort(key=lambda a: (severity_rank.get(a.severity, 9), a.window_start))
-
+    tracker.alerts.sort(key=lambda a: (SEVERITY_RANK.get(a.severity, 9), a.window_start))
     alerts_by_type: dict[str, int] = defaultdict(int)
-    for alert in alerts:
+    for alert in tracker.alerts:
         alerts_by_type[alert.alert_type] += 1
 
     return {
@@ -308,7 +335,7 @@ def analyze_events(
             "skipped_lines": skipped_lines,
             "total_failures": total_failures,
             "total_successes": total_successes,
-            "total_alerts": len(alerts),
+            "total_alerts": len(tracker.alerts),
             "alerts_by_type": dict(sorted(alerts_by_type.items())),
             "services_observed": sorted(services_observed),
             "parameters": {
@@ -317,12 +344,11 @@ def analyze_events(
                 "spray_user_threshold": spray_user_threshold,
             },
         },
-        "alerts": [alert.to_dict() for alert in alerts],
+        "alerts": [alert.to_dict() for alert in tracker.alerts],
     }
 
 
 def format_text(report: dict[str, Any]) -> str:
-    """Formata o relatório de detecção em texto simples legível no terminal."""
     summary = report["summary"]
     lines = [
         "=== Relatório Defensivo de Logs de Autenticação ===",
@@ -354,7 +380,6 @@ def format_text(report: dict[str, Any]) -> str:
 
 
 def format_markdown(report: dict[str, Any]) -> str:
-    """Formata o relatório de detecção em Markdown para documentação e incidentes."""
     summary = report["summary"]
     lines = [
         "# Relatório Defensivo de Análise de Logs de Autenticação",
@@ -401,12 +426,10 @@ def format_markdown(report: dict[str, Any]) -> str:
 
 
 def format_json(report: dict[str, Any]) -> str:
-    """Formata o relatório completo em JSON indentado."""
     return json.dumps(report, indent=2, ensure_ascii=False)
 
 
 def build_parser() -> argparse.ArgumentParser:
-    """Cria o parser de linha de comando."""
     parser = argparse.ArgumentParser(
         description=(
             "Analisador defensivo de logs de autenticação (JSONL) para detecção "
@@ -453,9 +476,8 @@ def build_parser() -> argparse.ArgumentParser:
 
 
 def main(argv: list[str] | None = None) -> int:
-    """Ponto de entrada CLI."""
-    parser = build_parser()
-    args = parser.parse_args(argv)
+    _configure_stdout()
+    args = build_parser().parse_args(argv)
 
     if not args.input.is_file():
         print(f"Erro: arquivo de entrada não encontrado: {args.input}", file=sys.stderr)

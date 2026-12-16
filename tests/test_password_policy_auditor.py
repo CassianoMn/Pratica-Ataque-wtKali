@@ -3,16 +3,11 @@
 from __future__ import annotations
 
 import json
-import sys
 import tempfile
 import unittest
 from pathlib import Path
 
-PROJECT_ROOT = Path(__file__).resolve().parent.parent
-if str(PROJECT_ROOT) not in sys.path:
-    sys.path.insert(0, str(PROJECT_ROOT))
-
-from scripts.password_policy_auditor import (  # noqa: E402
+from scripts.password_policy_auditor import (
     evaluate_password,
     format_json,
     format_text,
@@ -21,12 +16,12 @@ from scripts.password_policy_auditor import (  # noqa: E402
     mask_password,
 )
 
+DENYLIST_PATH = Path(__file__).resolve().parent.parent / "samples" / "blocked_passwords_sample.txt"
+
 
 class PasswordPolicyAuditorTests(unittest.TestCase):
     def setUp(self) -> None:
-        self.denylist = load_denylist(
-            PROJECT_ROOT / "samples" / "blocked_passwords_sample.txt"
-        )
+        self.denylist = load_denylist(DENYLIST_PATH)
 
     def test_short_password_is_weak_and_non_compliant(self) -> None:
         result = evaluate_password("Ab1!", username="analista", denylist=self.denylist)
@@ -78,7 +73,7 @@ class PasswordPolicyAuditorTests(unittest.TestCase):
                 [
                     "--demo",
                     "--denylist",
-                    str(PROJECT_ROOT / "samples" / "blocked_passwords_sample.txt"),
+                    str(DENYLIST_PATH),
                     "--format",
                     "json",
                     "--output",

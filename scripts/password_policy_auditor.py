@@ -1,10 +1,5 @@
 #!/usr/bin/env python3
-"""Auditor defensivo de políticas de senha alinhado às diretrizes NIST SP 800-63B.
-
-Avalia comprimento, presença em listas de senhas bloqueadas (denylist),
-vínculo com o nome de usuário, sequências previsíveis e estimativa de entropia,
-mascarando sempre a senha nos relatórios emitidos.
-"""
+"""Auditor defensivo de políticas de senha alinhado às diretrizes NIST SP 800-63B."""
 
 from __future__ import annotations
 
@@ -15,9 +10,13 @@ import sys
 from pathlib import Path
 from typing import Any
 
-if hasattr(sys.stdout, "reconfigure"):
-    sys.stdout.reconfigure(encoding="utf-8", errors="replace")
-
+MIN_LENGTH = 8
+RECOMMENDED_LENGTH = 12
+MIN_USERNAME_LEN = 3
+SEQUENCE_WINDOW = 4
+MIN_ENTROPY_WEAK = 38.0
+MIN_ENTROPY_MODERATE = 45.0
+MIN_ENTROPY_STRONG = 60.0
 
 TRIVIAL_SEQUENCES = (
     "0123456789",
@@ -40,8 +39,13 @@ DEMO_CASES: list[tuple[str, str, str]] = [
 ]
 
 
+def _configure_stdout() -> None:
+    if hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+
+
 def mask_password(password: str) -> str:
-    """Mascara a senha para nunca expor o segredo completo em logs ou relatórios."""
+    """Mascara a senha para nunca expor o segredo completo nos relatórios."""
     if not password:
         return ""
     if len(password) <= 2:
@@ -52,7 +56,6 @@ def mask_password(password: str) -> str:
 
 
 def load_denylist(path: Path | None) -> set[str]:
-    """Carrega termos bloqueados (um por linha, ignorando comentários '#')."""
     if path is None:
         return set()
     entries: set[str] = set()
@@ -66,32 +69,39 @@ def load_denylist(path: Path | None) -> set[str]:
 
 
 def calculate_entropy_bits(password: str) -> float:
-    """Calcula estimativa simples de entropia em bits pelo conjunto de caracteres."""
     if not password:
         return 0.0
 
-    pool = 0
-    if any(ch.islower() and ch.isascii() for ch in password):
-        pool += 26
-    if any(ch.isupper() and ch.isascii() for ch in password):
-        pool += 26
-    if any(ch.isdigit() and ch.isascii() for ch in password):
-        pool += 10
-    if any(not ch.isalnum() and ch.isascii() for ch in password):
-        pool += 32
-    if any(not ch.isascii() for ch in password):
-        pool += 64
+    classes = set()
+    for ch in password:
+        if not ch.isascii():
+            classes.add("unicode")
+        elif ch.islower():
+            classes.add("lower")
+        elif ch.isupper():
+            classes.add("upper")
+        elif ch.isdigit():
+            classes.add("digit")
+        else:
+            classes.add("symbol")
 
+    pool_sizes = {
+        "lower": 26,
+        "upper": 26,
+        "digit": 10,
+        "symbol": 32,
+        "unicode": 64,
+    }
+    pool = sum(pool_sizes[item] for item in classes)
     if pool == 0:
         return 0.0
     return round(len(password) * math.log2(pool), 2)
 
 
 def has_trivial_sequence(password: str) -> bool:
-    """Detecta sequências previsíveis de 4+ caracteres ou repetições consecutivas."""
     lowered = password.lower()
-    for index in range(len(lowered) - 3):
-        chunk = lowered[index : index + 4]
+    for index in range(len(lowered) - (SEQUENCE_WINDOW - 1)):
+        chunk = lowered[index : index + SEQUENCE_WINDOW]
         if len(set(chunk)) == 1:
             return True
         if any(chunk in seq for seq in TRIVIAL_SEQUENCES):
@@ -99,12 +109,26 @@ def has_trivial_sequence(password: str) -> bool:
     return False
 
 
+def _classify_password(
+    length: int,
+    entropy_bits: float,
+    compliant_nist_min: bool,
+    has_trivial: bool,
+    has_issues: bool,
+) -> str:
+    if not compliant_nist_min or entropy_bits < MIN_ENTROPY_WEAK or (has_trivial and length < RECOMMENDED_LENGTH):
+        return "FRACA"
+    if length >= RECOMMENDED_LENGTH and entropy_bits >= MIN_ENTROPY_STRONG and not has_trivial and not has_issues:
+        return "FORTE"
+    return "MODERADA"
+
+
 def evaluate_password(
     password: str,
     username: str | None = None,
     denylist: set[str] | None = None,
 ) -> dict[str, Any]:
-    """Avalia uma senha candidata e retorna diagnóstico defensivo mascarado."""
+    """Avalia a senha candidata segundo diretrizes da NIST SP 800-63B."""
     blocked_terms = denylist or set()
     issues: list[str] = []
     recommendations: list[str] = []
@@ -113,20 +137,19 @@ def evaluate_password(
     entropy_bits = calculate_entropy_bits(password)
     in_denylist = password.lower() in blocked_terms
     has_trivial = has_trivial_sequence(password)
-
     clean_user = (username or "").strip().lower()
-    contains_username = bool(len(clean_user) >= 3 and clean_user in password.lower())
+    contains_username = bool(len(clean_user) >= MIN_USERNAME_LEN and clean_user in password.lower())
 
-    if length < 8:
+    if length < MIN_LENGTH:
         issues.append(
-            "Comprimento abaixo do mínimo absoluto de 8 caracteres (NIST SP 800-63B)."
+            f"Comprimento abaixo do mínimo absoluto de {MIN_LENGTH} caracteres (NIST SP 800-63B)."
         )
         recommendations.append(
-            "Exija no mínimo 8 caracteres (idealmente 12+ em formato de passphrase)."
+            f"Exija no mínimo {MIN_LENGTH} caracteres (idealmente {RECOMMENDED_LENGTH}+ em formato de passphrase)."
         )
-    elif length < 12:
+    elif length < RECOMMENDED_LENGTH:
         recommendations.append(
-            "Recomenda-se ampliar para 12+ caracteres (passphrase) para maior resistência."
+            f"Recomenda-se ampliar para {RECOMMENDED_LENGTH}+ caracteres (passphrase) para maior resistência."
         )
 
     if in_denylist:
@@ -147,21 +170,21 @@ def evaluate_password(
         )
         recommendations.append("Evite sequências simples e repetições consecutivas.")
 
-    if entropy_bits < 45.0:
+    if entropy_bits < MIN_ENTROPY_MODERATE:
         issues.append("Entropia estimada baixa para resistir a tentativas automatizadas.")
         if not recommendations:
             recommendations.append(
                 "Aumente o comprimento da passphrase e combine classes de caracteres distintas."
             )
 
-    compliant_nist_min = (length >= 8) and (not in_denylist) and (not contains_username)
-
-    if not compliant_nist_min or entropy_bits < 38.0 or (has_trivial and length < 12):
-        classification = "FRACA"
-    elif length >= 12 and entropy_bits >= 60.0 and not has_trivial and not issues:
-        classification = "FORTE"
-    else:
-        classification = "MODERADA"
+    compliant_nist_min = (length >= MIN_LENGTH) and (not in_denylist) and (not contains_username)
+    classification = _classify_password(
+        length=length,
+        entropy_bits=entropy_bits,
+        compliant_nist_min=compliant_nist_min,
+        has_trivial=has_trivial,
+        has_issues=bool(issues),
+    )
 
     return {
         "masked_password": mask_password(password),
@@ -176,7 +199,6 @@ def evaluate_password(
 
 
 def format_text(results: list[dict[str, Any]]) -> str:
-    """Formata resultados da auditoria em texto legível."""
     lines = ["=== Auditoria Defensiva de Política de Senha (NIST SP 800-63B) ===", ""]
     for item in results:
         label = item.get("scenario") or f"Conta: {item['username'] or '(não informada)'}"
@@ -202,12 +224,10 @@ def format_text(results: list[dict[str, Any]]) -> str:
 
 
 def format_json(results: list[dict[str, Any]]) -> str:
-    """Formata resultados da auditoria em JSON indentado."""
     return json.dumps({"results": results}, indent=2, ensure_ascii=False)
 
 
 def build_parser() -> argparse.ArgumentParser:
-    """Cria o parser CLI."""
     parser = argparse.ArgumentParser(
         description=(
             "Auditor defensivo de políticas de senha baseado na NIST SP 800-63B "
@@ -215,11 +235,7 @@ def build_parser() -> argparse.ArgumentParser:
         )
     )
     mode = parser.add_mutually_exclusive_group(required=True)
-    mode.add_argument(
-        "--password",
-        type=str,
-        help="Senha candidata a ser avaliada.",
-    )
+    mode.add_argument("--password", type=str, help="Senha candidata a ser avaliada.")
     mode.add_argument(
         "--demo",
         action="store_true",
@@ -253,26 +269,22 @@ def build_parser() -> argparse.ArgumentParser:
 
 
 def main(argv: list[str] | None = None) -> int:
-    """Ponto de entrada CLI."""
-    parser = build_parser()
-    args = parser.parse_args(argv)
+    _configure_stdout()
+    args = build_parser().parse_args(argv)
 
     if args.denylist is not None and not args.denylist.is_file():
         print(f"Erro: arquivo denylist não encontrado: {args.denylist}", file=sys.stderr)
         return 1
 
     denylist = load_denylist(args.denylist)
-    results: list[dict[str, Any]] = []
-
     if args.demo:
+        results = []
         for scenario_name, user, pwd in DEMO_CASES:
             evaluation = evaluate_password(pwd, username=user, denylist=denylist)
             evaluation["scenario"] = scenario_name
             results.append(evaluation)
     else:
-        results.append(
-            evaluate_password(args.password, username=args.username, denylist=denylist)
-        )
+        results = [evaluate_password(args.password, username=args.username, denylist=denylist)]
 
     rendered = format_json(results) if args.format == "json" else format_text(results)
 
